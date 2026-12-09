@@ -68,6 +68,12 @@ ul.ev li:last-child{border:0}
 svg{width:100%;height:auto;display:block}
 svg text{fill:var(--muted);font-size:11px;font-family:inherit}
 .stack{display:grid;gap:16px}
+ul.sec{list-style:none;margin:0;padding:0}
+ul.sec li{padding:7px 6px;border-bottom:1px solid var(--line);font-size:14px;cursor:pointer;border-radius:4px}
+ul.sec li:last-child{border:0}
+ul.sec li:hover,ul.sec li.sel{background:var(--accent-soft)}
+ul.sec li:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{display:flex;justify-content:space-between;gap:8px;font-variant-numeric:tabular-nums}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .links a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;text-decoration:none}
 .links a:hover{background:var(--accent-soft)}
@@ -89,14 +95,14 @@ svg text{fill:var(--muted);font-size:11px;font-family:inherit}
   <div class="bar">
     <label for="month" class="sub" style="margin:0">기준월</label>
     <select id="month"></select>
-    <input id="q" type="search" placeholder="티커 또는 종목명 검색" aria-label="종목 검색">
+    <input id="q" type="search" placeholder="티커, 종목명, 섹터 검색" aria-label="종목 검색">
   </div>
 
   <dl class="stats" id="stats"></dl>
 
   <div class="grid">
     <section class="panel">
-      <h2>종목별 비중</h2>
+      <h2 id="tblTitle">종목별 비중</h2>
       <div class="scroll">
         <table>
           <thead><tr>
@@ -117,6 +123,10 @@ svg text{fill:var(--muted);font-size:11px;font-family:inherit}
         <div id="chart"></div>
       </section>
       <section class="panel">
+        <h2>섹터별 비중 <span class="sub" style="margin:0">(누르면 종목 필터)</span></h2>
+        <ul class="sec" id="sectors"></ul>
+      </section>
+      <section class="panel">
         <h2>전월 대비 편입·편출</h2>
         <ul class="ev" id="events"></ul>
       </section>
@@ -130,6 +140,7 @@ svg text{fill:var(--muted);font-size:11px;font-family:inherit}
    실제 운영 시에는 GitHub Actions가 만든 snapshots.json을 같은 구조로 읽으면 됩니다. */
 const SAMPLE = {
   names:{TXN:"Texas Instruments",QCOM:"Qualcomm",AMGN:"Amgen",CVX:"Chevron",COP:"ConocoPhillips",PG:"Procter & Gamble",KO:"Coca-Cola",MRK:"Merck",HD:"Home Depot",PEP:"PepsiCo",VZ:"Verizon",ABBV:"AbbVie",LMT:"Lockheed Martin",BMY:"Bristol-Myers Squibb"},
+  sectors:{TXN:"Information Technology",QCOM:"Information Technology",AMGN:"Health Care",CVX:"Energy",COP:"Energy",PG:"Consumer Staples",KO:"Consumer Staples",MRK:"Health Care",HD:"Consumer Discretionary",PEP:"Consumer Staples",VZ:"Communication Services",ABBV:"Health Care",LMT:"Industrials",BMY:"Health Care"},
   snaps:{
     "2026-09-30":{TXN:4.9,QCOM:4.6,AMGN:3.9,CVX:4.2,COP:4.4,PG:4.1,KO:4.3,MRK:4.2,HD:3.9,PEP:4.0,VZ:4.2,ABBV:4.4,LMT:4.7},
     "2026-10-31":{TXN:4.5,QCOM:4.2,AMGN:4.0,CVX:4.3,COP:4.3,PG:4.3,KO:4.4,MRK:4.3,HD:4.0,PEP:4.0,VZ:4.1,ABBV:4.3,LMT:4.5},
@@ -139,7 +150,9 @@ const SAMPLE = {
 
 let DATA = SAMPLE, usingSample = true;
 const $ = id => document.getElementById(id);
-const st = {month:null, sort:"rank", dir:1, q:"", sel:null};
+const st = {month:null, sort:"rank", dir:1, q:"", sel:null, sector:null};
+const SECTOR_KO = {"Information Technology":"정보기술","Health Care":"헬스케어","Financials":"금융","Consumer Staples":"필수소비재","Consumer Discretionary":"경기소비재","Energy":"에너지","Industrials":"산업재","Communication Services":"커뮤니케이션","Utilities":"유틸리티","Materials":"소재","Real Estate":"부동산"};
+const sec = t => { const s = (DATA.sectors||{})[t]; return SECTOR_KO[s] || s || "기타"; };
 
 function ranked(date){
   const s = DATA.snaps[date] || {};
@@ -153,19 +166,19 @@ function build(){
   const pm = prev ? Object.fromEntries(prev.map(r=>[r.t,r])) : {};
   const rows = cur.map(r=>{
     const p = pm[r.t];
-    return {...r, name:DATA.names[r.t]||"", isNew:!!prev && !p,
+    return {...r, name:DATA.names[r.t]||"", sector:sec(r.t), isNew:!!prev && !p,
       d: p ? +(r.w-p.w).toFixed(2) : null,
       rd: p ? p.rank-r.rank : null};
   });
   const out = prev ? prev.filter(p=>!cur.find(c=>c.t===p.t)) : [];
-  return {dates, rows, out, hasPrev:!!prev};
+  return {dates, rows, out, hasPrev:!!prev, prevDate: i>0 ? dates[i-1] : null};
 }
 const fmtD = v => v==null ? "-" : (v>0?"+":"")+v.toFixed(2)+"%p";
 const cls = v => v==null||v===0 ? "flat" : v>0 ? "up" : "down";
 const fmtR = v => v==null ? "-" : v===0 ? "−" : (v>0?"▲":"▼")+Math.abs(v);
 
 function render(){
-  const {dates, rows, out, hasPrev} = build();
+  const {dates, rows, out, hasPrev, prevDate} = build();
   const top10 = rows.slice(0,10).reduce((a,r)=>a+r.w,0);
   const total = rows.reduce((a,r)=>a+r.w,0);
   $("stats").innerHTML =
@@ -175,7 +188,8 @@ function render(){
     `<div><dt>신규 / 편출</dt><dd>${rows.filter(r=>r.isNew).length} / ${out.length}</dd></div>`;
 
   const q = st.q.trim().toLowerCase();
-  let list = rows.filter(r=>!q || r.t.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
+  let list = rows.filter(r=>(!st.sector || r.sector===st.sector) && (!q || r.t.toLowerCase().includes(q) || r.name.toLowerCase().includes(q) || r.sector.toLowerCase().includes(q)));
+  $("tblTitle").textContent = st.sector ? `종목별 비중 · ${st.sector} (섹터를 다시 누르면 해제)` : "종목별 비중";
   const key = st.sort, dir = st.dir;
   list.sort((a,b)=>{
     let x=a[key], y=b[key];
@@ -189,7 +203,7 @@ function render(){
   $("rows").innerHTML = list.map(r=>
     `<tr data-t="${r.t}" tabindex="0" class="${st.sel===r.t?"sel":""}">
       <td>${r.rank}</td>
-      <td><span class="t">${r.t}</span>${r.isNew?'<span class="tag">신규</span>':""}<span class="nm">${r.name}</span></td>
+      <td><span class="t">${r.t}</span>${r.isNew?'<span class="tag">신규</span>':""}<span class="nm">${r.name} / ${r.sector}</span></td>
       <td>${r.w.toFixed(2)}%<span class="bar-w" style="width:${r.w/max*100}%"></span></td>
       <td class="${cls(r.d)}">${fmtD(r.d)}</td>
       <td class="${cls(r.rd)}">${fmtR(r.rd)}</td>
@@ -200,7 +214,19 @@ function render(){
   out.forEach(r=>ev.push(`<li><span class="tag" style="margin:0 6px 0 0;color:var(--down);border-color:var(--down)">편출</span><b>${r.t}</b> ${DATA.names[r.t]||""} · 전월 ${r.w.toFixed(2)}%</li>`));
   $("events").innerHTML = ev.join("") || `<li class="empty">${hasPrev?"전월 대비 변동이 없습니다.":"첫 번째 월이라 비교할 전월 데이터가 없습니다."}</li>`;
 
+  renderSectors(prevDate);
   drawChart(dates);
+}
+
+function renderSectors(prevDate){
+  const agg = date => { const o = {}; Object.entries(DATA.snaps[date]||{}).forEach(([t,w])=>{ const k = sec(t); o[k] = (o[k]||0)+w; }); return o; };
+  const cur = agg(st.month), prev = prevDate ? agg(prevDate) : null;
+  const list = Object.entries(cur).sort((a,b)=>b[1]-a[1]);
+  const max = list.length ? list[0][1] : 1;
+  $("sectors").innerHTML = list.map(([k,w])=>{
+    const d = prev ? +(w-(prev[k]||0)).toFixed(2) : null;
+    return `<li data-s="${k}" tabindex="0" class="${st.sector===k?"sel":""}"><div class="sr"><span>${k}</span><span>${w.toFixed(1)}% <span class="${cls(d)}">${fmtD(d)}</span></span></div><span class="bar-w" style="width:${w/max*100}%"></span></li>`;
+  }).join("");
 }
 
 function drawChart(dates){
@@ -246,6 +272,9 @@ function init(){
   const pick = tr => { if(tr){ st.sel = tr.dataset.t; render(); } };
   $("rows").onclick = e => pick(e.target.closest("tr"));
   $("rows").onkeydown = e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(e.target.closest("tr")); } };
+  const pickSec = li => { if(li){ st.sector = st.sector===li.dataset.s ? null : li.dataset.s; render(); } };
+  $("sectors").onclick = e => pickSec(e.target.closest("li"));
+  $("sectors").onkeydown = e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pickSec(e.target.closest("li")); } };
   render();
 }
 
