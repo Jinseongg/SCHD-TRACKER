@@ -68,6 +68,11 @@ ul.ev li:last-child{border:0}
 svg{width:100%;height:auto;display:block}
 svg text{fill:var(--muted);font-size:11px;font-family:inherit}
 .stack{display:grid;gap:16px}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+.links a{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface);color:var(--ink);font-size:13px;font-weight:500;text-decoration:none}
+.links a:hover{background:var(--accent-soft)}
+.links a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.links a[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -75,6 +80,11 @@ svg text{fill:var(--muted);font-size:11px;font-family:inherit}
   <h1>SCHD 월별 구성 종목 트래커</h1>
   <p class="sub">Schwab U.S. Dividend Equity ETF · 월말 스냅샷 비교</p>
   <div class="notice" id="notice"></div>
+
+  <nav class="links" aria-label="바로가기">
+    <a href="https://www.schwabassetmanagement.com/products/schd#portfolio" target="_blank" rel="noopener noreferrer">SCHD 보유종목 파일 받기 (Schwab)</a>
+    <a id="gh" href="https://github.com/" target="_blank" rel="noopener noreferrer">데이터 올리기 (GitHub)</a>
+  </nav>
 
   <div class="bar">
     <label for="month" class="sub" style="margin:0">기준월</label>
@@ -238,6 +248,19 @@ function init(){
   $("rows").onkeydown = e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(e.target.closest("tr")); } };
   render();
 }
+
+/* GitHub 버튼: 주소(계정명.github.io/저장소이름)에서 계정명과 저장소 이름을 읽어 data 폴더 업로드 화면으로 연결합니다. */
+(function(){
+  const a = document.getElementById("gh");
+  const host = location.hostname;
+  if(host.endsWith(".github.io")){
+    const owner = host.split(".")[0];
+    const repo = location.pathname.split("/")[1] || host;
+    a.href = `https://github.com/${owner}/${repo}/upload/main/data`;
+  } else {
+    a.hidden = true;
+  }
+})();
 
 /* 같은 폴더에 snapshots.json이 있으면 그것을 쓰고, 없거나 실패하면 샘플로 시작합니다. */
 (async()=>{
