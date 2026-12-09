@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SCHD 월별 구성 종목 트래커</title>
+<meta name="claude:search" content="SCHD ETF의 구성 종목과 비중을 월별 스냅샷으로 비교하는 대시보드입니다. 월을 고르면 종목별 비중, 전월 대비 증감, 순위 변동, 신규 편입과 편출 종목을 볼 수 있고 종목을 누르면 비중 추이 차트가 나옵니다. 샘플 데이터로 만든 시안입니다. 배당 ETF 홀딩스 트래커라고도 부릅니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+  --bg:#f3f5f8; --surface:#ffffff; --ink:#16202e; --muted:#657083; --line:#dde3ec;
+  --up:#d6403a; --down:#2563c9; --accent:#1d3b63; --accent-soft:#e4ebf5; --new:#0f8a6a;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f1520; --surface:#18202e; --ink:#e8edf5; --muted:#93a0b5; --line:#293347;
+    --up:#ff6b64; --down:#6ea0ff; --accent:#9db8e0; --accent-soft:#222e44; --new:#3fcf9f;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f1520; --surface:#18202e; --ink:#e8edf5; --muted:#93a0b5; --line:#293347;
+  --up:#ff6b64; --down:#6ea0ff; --accent:#9db8e0; --accent-soft:#222e44; --new:#3fcf9f;
+  color-scheme:dark;
+}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans KR",system-ui,-apple-system,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;font-size:15px;line-height:1.55}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:22px;margin:0 0 4px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 20px;font-size:13px}
+.notice{background:var(--accent-soft);color:var(--accent);border-radius:8px;padding:8px 12px;font-size:13px;margin-bottom:16px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:16px}
+select,input{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+input{flex:1;min-width:140px}
+select:focus-visible,input:focus-visible,th button:focus-visible,tr[tabindex]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.stats{display:flex;flex-wrap:wrap;gap:20px;margin:0 0 16px;padding:0}
+.stats div{min-width:110px}
+.stats dt{color:var(--muted);font-size:12px}
+.stats dd{margin:0;font-size:20px;font-weight:700}
+.grid{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:820px){.grid{grid-template-columns:1.6fr 1fr;align-items:start}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px}
+.panel h2{font-size:15px;margin:0 0 10px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
+th button{all:unset;cursor:pointer;color:var(--muted);font-size:12px;font-weight:500}
+th button[aria-pressed="true"]{color:var(--ink);font-weight:700}
+tbody tr{cursor:pointer}
+tbody tr:hover{background:var(--accent-soft)}
+tbody tr.sel{background:var(--accent-soft)}
+.t{font-weight:700}
+.nm{color:var(--muted);font-size:12px;display:block}
+.up{color:var(--up)}.down{color:var(--down)}.flat{color:var(--muted)}
+.tag{display:inline-block;font-size:11px;font-weight:700;color:var(--new);border:1px solid var(--new);border-radius:4px;padding:0 4px;margin-left:6px}
+.bar-w{display:block;height:4px;border-radius:2px;background:var(--accent);margin-top:4px;opacity:.55}
+ul.ev{list-style:none;margin:0;padding:0}
+ul.ev li{padding:6px 0;border-bottom:1px solid var(--line);font-size:14px}
+ul.ev li:last-child{border:0}
+.empty{color:var(--muted);font-size:13px}
+svg{width:100%;height:auto;display:block}
+svg text{fill:var(--muted);font-size:11px;font-family:inherit}
+.stack{display:grid;gap:16px}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>SCHD 월별 구성 종목 트래커</h1>
+  <p class="sub">Schwab U.S. Dividend Equity ETF · 월말 스냅샷 비교</p>
+  <div class="notice" id="notice"></div>
+
+  <div class="bar">
+    <label for="month" class="sub" style="margin:0">기준월</label>
+    <select id="month"></select>
+    <input id="q" type="search" placeholder="티커 또는 종목명 검색" aria-label="종목 검색">
+  </div>
+
+  <dl class="stats" id="stats"></dl>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>종목별 비중</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr>
+            <th><button data-k="rank" aria-pressed="true">순위</button></th>
+            <th><button data-k="t" aria-pressed="false">종목</button></th>
+            <th><button data-k="w" aria-pressed="false">비중</button></th>
+            <th><button data-k="d" aria-pressed="false">전월 대비</button></th>
+            <th><button data-k="rd" aria-pressed="false">순위 변동</button></th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="stack">
+      <section class="panel">
+        <h2 id="chartTitle">비중 추이</h2>
+        <div id="chart"></div>
+      </section>
+      <section class="panel">
+        <h2>전월 대비 편입·편출</h2>
+        <ul class="ev" id="events"></ul>
+      </section>
+    </div>
+  </div>
+</main>
+
+<script>
+/* 샘플 데이터입니다. 실제 값이 아닙니다.
+   형식: { "YYYY-MM-DD": { "티커": 비중(%) } } + 종목명 사전.
+   실제 운영 시에는 GitHub Actions가 만든 snapshots.json을 같은 구조로 읽으면 됩니다. */
+const SAMPLE = {
+  names:{TXN:"Texas Instruments",QCOM:"Qualcomm",AMGN:"Amgen",CVX:"Chevron",COP:"ConocoPhillips",PG:"Procter & Gamble",KO:"Coca-Cola",MRK:"Merck",HD:"Home Depot",PEP:"PepsiCo",VZ:"Verizon",ABBV:"AbbVie",LMT:"Lockheed Martin",BMY:"Bristol-Myers Squibb"},
+  snaps:{
+    "2026-09-30":{TXN:4.9,QCOM:4.6,AMGN:3.9,CVX:4.2,COP:4.4,PG:4.1,KO:4.3,MRK:4.2,HD:3.9,PEP:4.0,VZ:4.2,ABBV:4.4,LMT:4.7},
+    "2026-10-31":{TXN:4.5,QCOM:4.2,AMGN:4.0,CVX:4.3,COP:4.3,PG:4.3,KO:4.4,MRK:4.3,HD:4.0,PEP:4.0,VZ:4.1,ABBV:4.3,LMT:4.5},
+    "2026-11-30":{TXN:4.6,QCOM:3.8,AMGN:3.9,CVX:4.1,COP:4.0,PG:4.6,KO:4.5,MRK:4.4,HD:3.9,PEP:4.1,VZ:4.2,ABBV:4.2,BMY:3.6}
+  }
+};
+
+let DATA = SAMPLE, usingSample = true;
+const $ = id => document.getElementById(id);
+const st = {month:null, sort:"rank", dir:1, q:"", sel:null};
+
+function ranked(date){
+  const s = DATA.snaps[date] || {};
+  return Object.entries(s).sort((a,b)=>b[1]-a[1]).map(([t,w],i)=>({t,w,rank:i+1}));
+}
+function build(){
+  const dates = Object.keys(DATA.snaps).sort();
+  const i = dates.indexOf(st.month);
+  const cur = ranked(st.month);
+  const prev = i>0 ? ranked(dates[i-1]) : null;
+  const pm = prev ? Object.fromEntries(prev.map(r=>[r.t,r])) : {};
+  const rows = cur.map(r=>{
+    const p = pm[r.t];
+    return {...r, name:DATA.names[r.t]||"", isNew:!!prev && !p,
+      d: p ? +(r.w-p.w).toFixed(2) : null,
+      rd: p ? p.rank-r.rank : null};
+  });
+  const out = prev ? prev.filter(p=>!cur.find(c=>c.t===p.t)) : [];
+  return {dates, rows, out, hasPrev:!!prev};
+}
+const fmtD = v => v==null ? "-" : (v>0?"+":"")+v.toFixed(2)+"%p";
+const cls = v => v==null||v===0 ? "flat" : v>0 ? "up" : "down";
+const fmtR = v => v==null ? "-" : v===0 ? "−" : (v>0?"▲":"▼")+Math.abs(v);
+
+function render(){
+  const {dates, rows, out, hasPrev} = build();
+  const top10 = rows.slice(0,10).reduce((a,r)=>a+r.w,0);
+  const total = rows.reduce((a,r)=>a+r.w,0);
+  $("stats").innerHTML =
+    `<div><dt>종목 수</dt><dd>${rows.length}</dd></div>`+
+    `<div><dt>상위 10 집중도</dt><dd>${(top10/total*100).toFixed(1)}%</dd></div>`+
+    `<div><dt>1위</dt><dd>${rows[0]?rows[0].t:"-"}</dd></div>`+
+    `<div><dt>신규 / 편출</dt><dd>${rows.filter(r=>r.isNew).length} / ${out.length}</dd></div>`;
+
+  const q = st.q.trim().toLowerCase();
+  let list = rows.filter(r=>!q || r.t.toLowerCase().includes(q) || r.name.toLowerCase().includes(q));
+  const key = st.sort, dir = st.dir;
+  list.sort((a,b)=>{
+    let x=a[key], y=b[key];
+    if(key==="t") return x.localeCompare(y)*dir;
+    if(x==null) return 1; if(y==null) return -1;
+    if(key==="w") return (y-x)*dir;      // 비중은 큰 값이 먼저
+    if(key==="d"||key==="rd") return (y-x)*dir;
+    return (x-y)*dir;
+  });
+  const max = Math.max(...rows.map(r=>r.w), 1);
+  $("rows").innerHTML = list.map(r=>
+    `<tr data-t="${r.t}" tabindex="0" class="${st.sel===r.t?"sel":""}">
+      <td>${r.rank}</td>
+      <td><span class="t">${r.t}</span>${r.isNew?'<span class="tag">신규</span>':""}<span class="nm">${r.name}</span></td>
+      <td>${r.w.toFixed(2)}%<span class="bar-w" style="width:${r.w/max*100}%"></span></td>
+      <td class="${cls(r.d)}">${fmtD(r.d)}</td>
+      <td class="${cls(r.rd)}">${fmtR(r.rd)}</td>
+    </tr>`).join("") || `<tr><td colspan="5" class="empty">검색 결과가 없습니다. 다른 티커나 이름으로 찾아보세요.</td></tr>`;
+
+  const ev = [];
+  rows.filter(r=>r.isNew).forEach(r=>ev.push(`<li><span class="tag" style="margin:0 6px 0 0">신규</span><b>${r.t}</b> ${r.name} · ${r.w.toFixed(2)}%</li>`));
+  out.forEach(r=>ev.push(`<li><span class="tag" style="margin:0 6px 0 0;color:var(--down);border-color:var(--down)">편출</span><b>${r.t}</b> ${DATA.names[r.t]||""} · 전월 ${r.w.toFixed(2)}%</li>`));
+  $("events").innerHTML = ev.join("") || `<li class="empty">${hasPrev?"전월 대비 변동이 없습니다.":"첫 번째 월이라 비교할 전월 데이터가 없습니다."}</li>`;
+
+  drawChart(dates);
+}
+
+function drawChart(dates){
+  const t = st.sel || (build().rows[0]||{}).t;
+  if(!t){ $("chart").innerHTML=""; return; }
+  $("chartTitle").textContent = `${t} 비중 추이`;
+  const vals = dates.map(d=>DATA.snaps[d][t] ?? null);
+  const nums = vals.filter(v=>v!=null);
+  const lo = Math.floor((Math.min(...nums)-0.3)*10)/10, hi = Math.ceil((Math.max(...nums)+0.3)*10)/10;
+  const W=360,H=200,L=36,R=14,T=14,B=30;
+  const x = i => dates.length===1 ? (L+W-R)/2 : L+(W-L-R)*i/(dates.length-1);
+  const y = v => T+(H-T-B)*(1-(v-lo)/(hi-lo||1));
+  let g="";
+  for(let k=0;k<=3;k++){
+    const v=lo+(hi-lo)*k/3, yy=y(v);
+    g+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}" stroke="var(--line)"/><text x="${L-6}" y="${yy+4}" text-anchor="end">${v.toFixed(1)}</text>`;
+  }
+  let path="", pen=false;
+  vals.forEach((v,i)=>{ if(v==null){pen=false;return;} path+=(pen?"L":"M")+x(i)+" "+y(v)+" "; pen=true; });
+  const dots = vals.map((v,i)=> v==null?"":
+    `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="var(--accent)"/><text x="${x(i)}" y="${y(v)-9}" text-anchor="middle" style="fill:var(--ink)">${v.toFixed(1)}</text>`).join("");
+  const xl = dates.map((d,i)=>`<text x="${x(i)}" y="${H-8}" text-anchor="middle">${d.slice(2,7)}</text>`).join("");
+  $("chart").innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${t} 월별 비중 추이">${g}<path d="${path}" fill="none" stroke="var(--accent)" stroke-width="2"/>${dots}${xl}</svg>`;
+}
+
+function init(){
+  const dates = Object.keys(DATA.snaps).sort();
+  st.month = dates[dates.length-1];
+  $("month").innerHTML = dates.slice().reverse().map(d=>`<option value="${d}">${d}</option>`).join("");
+  $("month").value = st.month;
+  $("notice").textContent = usingSample
+    ? "샘플 데이터입니다. 종목과 비중은 화면 시연용으로 만든 값이며 실제 SCHD 구성과 다릅니다."
+    : "snapshots.json에서 불러온 데이터입니다.";
+  $("month").onchange = e => { st.month = e.target.value; render(); };
+  $("q").oninput = e => { st.q = e.target.value; render(); };
+  document.querySelectorAll("th button").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.k;
+    st.dir = st.sort===k ? -st.dir : 1;
+    st.sort = k;
+    document.querySelectorAll("th button").forEach(x=>x.setAttribute("aria-pressed", x===b));
+    render();
+  });
+  const pick = tr => { if(tr){ st.sel = tr.dataset.t; render(); } };
+  $("rows").onclick = e => pick(e.target.closest("tr"));
+  $("rows").onkeydown = e => { if(e.key==="Enter"||e.key===" "){ e.preventDefault(); pick(e.target.closest("tr")); } };
+  render();
+}
+
+/* 같은 폴더에 snapshots.json이 있으면 그것을 쓰고, 없거나 실패하면 샘플로 시작합니다. */
+(async()=>{
+  try{
+    const r = await fetch("snapshots.json",{cache:"no-store"});
+    if(r.ok){ const j = await r.json(); if(j && j.snaps){ DATA=j; usingSample=false; } }
+  }catch(e){}
+  init();
+})();
+</script>
+</body>
+</html>
