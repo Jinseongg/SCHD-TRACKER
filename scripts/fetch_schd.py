@@ -46,3 +46,35 @@ def parse(text):
             continue
         if w <= 0:
             continue
+        asof = asof or row["As-Of-Date"].strip()
+        snaps[t] = round(w, 4)
+        names[t] = (row.get("Name") or "").strip()
+        sectors[t] = sector
+    if not snaps:
+        raise SystemExit("종목 데이터를 읽지 못했습니다. 컬럼명이 바뀌었는지 확인하세요.")
+    return asof, snaps, names, sectors
+
+
+def main():
+    asof, snaps, names, sectors = parse(fetch_latest())
+    if OUT.exists():
+        data = json.loads(OUT.read_text("utf-8"))
+    else:
+        data = {}
+    data.setdefault("names", {})
+    data.setdefault("sectors", {})
+    data.setdefault("snaps", {})
+
+    # 월별 추적: 같은 달 데이터는 가장 최신 날짜 하나만 남긴다
+    for k in [k for k in data["snaps"] if k[:7] == asof[:7]]:
+        del data["snaps"][k]
+    data["snaps"][asof] = snaps
+    data["names"].update(names)
+    data["sectors"].update(sectors)
+    data["snaps"] = dict(sorted(data["snaps"].items()))
+
+    OUT.write_text(json.dumps(data, ensure_ascii=False, indent=1), "utf-8")
+    print(f"{asof}: {len(snaps)}개 종목 저장 (누적 {len(data['snaps'])}개월)")
+
+
+main()
